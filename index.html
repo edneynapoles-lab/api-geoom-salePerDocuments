@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>XML → JSON (emmitedDocuments)</title>
+  <style>
+    :root { --bg:#0b1020; --panel:#121a33; --muted:#9aa4c1; --txt:#e9ecf5; --accent:#7aa2ff; --danger:#ff6b6b; }
+    body{ margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial; background:var(--bg); color:var(--txt); }
+    header{ padding:16px 20px; border-bottom:1px solid #243055; }
+    h1{ font-size:16px; margin:0; }
+    main{ display:grid; grid-template-columns: 1fr; gap:12px; padding:16px 20px; max-width:1200px; margin:0 auto; }
+    .grid{ display:grid; grid-template-columns: 1fr; gap:12px; }
+    @media (min-width: 980px){ .grid{ grid-template-columns: 1fr 1fr; } }
+    .card{ background:var(--panel); border:1px solid #243055; border-radius:10px; padding:12px; }
+    .row{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    label{ font-size:12px; color:var(--muted); }
+    textarea{ width:100%; min-height:260px; resize:vertical; border-radius:10px; border:1px solid #2a3763; background:#0c1430; color:var(--txt); padding:10px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size:12px; line-height:1.4; }
+    button, input[type="file"]{
+      border-radius:10px; border:1px solid #2a3763; background:#0c1430; color:var(--txt);
+      padding:10px 12px; cursor:pointer; font-size:13px;
+    }
+    button.primary{ background: linear-gradient(180deg, #2b5cff, #1d3fb8); border-color:#2b5cff; }
+    button:disabled{ opacity:.5; cursor:not-allowed; }
+    .hint{ color:var(--muted); font-size:12px; margin-top:6px; }
+    .pill{ display:inline-flex; gap:8px; align-items:center; padding:6px 10px; border-radius:999px; border:1px solid #2a3763; background:#0c1430; color:var(--muted); font-size:12px; }
+    .ok{ color:#5ee6a8; }
+    .err{ color:var(--danger); white-space:pre-wrap; }
+    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+    details summary{ cursor:pointer; color:var(--accent); }
+  </style>
+</head>
+<body>
+<header>
+  <h1>XML → JSON: completar <span class="mono">emmitedDocuments</span> desde XML (GUIA / DDR)</h1>
+</header>
+
+<main>
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <span class="pill">
+        Reglas:
+        <span class="ok mono">emmitedDocuments</span>
+        y
+        <span class="ok mono">sequence/total/affected/taxTotal/exempt</span>
+        siempre como <span class="ok">string</span>
+      </span>
+      <div class="row">
+        <button id="btnLoadExample">Cargar ejemplo</button>
+        <button id="btnClear">Limpiar</button>
+      </div>
+    </div>
+    <div class="hint">
+      Flujo: pega tu JSON base → sube/pega el XML (GUIA o DDR) → se reemplaza <span class="mono">emmitedDocuments</span>.
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <label for="jsonBase">JSON base (compartido)</label>
+        <div class="row">
+          <button id="btnFormatJson">Formatear</button>
+        </div>
+      </div>
+      <textarea id="jsonBase" placeholder='Pega aquí tu JSON base (con la propiedad "emmitedDocuments")...'></textarea>
+      <div id="jsonError" class="err" style="display:none"></div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <label for="xmlInput">XML (GUIA / DDR)</label>
+        <div class="row">
+          <input id="xmlFile" type="file" accept=".xml,text/xml,application/xml" />
+          <button id="btnParseXml" class="primary">Procesar XML</button>
+        </div>
+      </div>
+      <textarea id="xmlInput" placeholder="Pega aquí el XML o cárgalo con el botón de archivo..."></textarea>
+      <div class="hint">
+        Detecta por root:
+        <span class="mono">GNCU01RequestMessage</span> (GUIA) o <span class="mono">GNCU05RequestMessage</span> (DDR).
+      </div>
+      <div id="xmlStatus" class="hint"></div>
+      <div id="xmlError" class="err" style="display:none"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <label for="jsonOut">JSON resultante</label>
+      <div class="row">
+        <button id="btnCopy">Copiar</button>
+        <button id="btnDownload">Descargar .json</button>
+      </div>
+    </div>
+    <textarea id="jsonOut" placeholder="Aquí verás el JSON final..."></textarea>
+    <div id="outStatus" class="hint"></div>
+
+    <details style="margin-top:10px">
+      <summary>Notas de mapeo</summary>
+      <div class="hint">
+        Cada item en <span class="mono">emmitedDocuments</span> se arma así:
+        <ul>
+          <li><span class="mono">sequence</span> ← XML <span class="mono">sequence</span> (string)</li>
+          <li><span class="mono">emmitedDocument</span> ← XML <span class="mono">childMovementType</span></li>
+          <li><span class="mono">correlationTX</span> ← XML <span class="mono">correlativeTX</span> (GUIA) / <span class="mono">correlative__tx</span> (DDR)</li>
+          <li><span class="mono">electronicDocument</span> ← XML <span class="mono">fiscalDocument</span> (boolean o null)</li>
+          <li><span class="mono">correlativeAssociatedTX</span> ← XML <span class="mono">correlativeAssociatedTX</span> (GUIA, "0" → null)</li>
+          <li><span class="mono">related_sale</span> ← XML <span class="mono">related__sale</span> (DDR) / null (GUIA)</li>
+          <li><span class="mono">documentNumber</span> ← XML <span class="mono">documentNumber</span></li>
+          <li><span class="mono">total</span> ← XML <span class="mono">total</span> (string)</li>
+          <li><span class="mono">affected</span> ← XML <span class="mono">affected</span> (string)</li>
+          <li><span class="mono">taxTotal</span> ← XML <span class="mono">iva</span> (string)</li>
+          <li><span class="mono">exempt</span> ← XML <span class="mono">exempt</span> (string)</li>
+        </ul>
+      </div>
+    </details>
+  </div>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  const jsonBaseEl = $("jsonBase");
+  const xmlInputEl = $("xmlInput");
+  const xmlFileEl = $("xmlFile");
+  const jsonOutEl = $("jsonOut");
+
+  const jsonErrorEl = $("jsonError");
+  const xmlErrorEl = $("xmlError");
+  const xmlStatusEl = $("xmlStatus");
+  const outStatusEl = $("outStatus");
+
+  function showErr(el, msg){ el.style.display = "block"; el.textContent = msg; }
+  function clearErr(el){ el.style.display = "none"; el.textContent = ""; }
+  function setStatus(el, msg){ el.textContent = msg || ""; }
+
+  function tryParseJson(text){
+    try { return { ok:true, obj: JSON.parse(text) }; }
+    catch(e){ return { ok:false, error: e?.message || String(e) }; }
+  }
+
+  function formatJsonTextarea(el){
+    const parsed = tryParseJson(el.value);
+    if(!parsed.ok) return parsed;
+    el.value = JSON.stringify(parsed.obj, null, 2);
+    return parsed;
+  }
+
+  function readTextFile(file){
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result || ""));
+      r.onerror = () => reject(r.error || new Error("No se pudo leer el archivo"));
+      r.readAsText(file);
+    });
+  }
+
+  function firstText(node, selectors){
+    for(const sel of selectors){
+      const found = node.querySelector(sel);
+      if(found && found.textContent != null) return found.textContent.trim();
+    }
+    return null;
+  }
+
+  function asString(v){
+    if(v == null) return null;
+    const s = String(v).trim();
+    return s;
+  }
+
+  function asStringRequired(v){
+    // Si viene null, devolvemos "0" (más seguro para campos numéricos string)
+    if(v == null) return "0";
+    const s = String(v).trim();
+    return s.length ? s : "0";
+  }
+
+  function asBooleanOrNull(v){
+    if(v == null) return null;
+    const s = String(v).trim().toLowerCase();
+    if(s === "true") return true;
+    if(s === "false") return false;
+    return null;
+  }
+
+  function detectXmlType(doc){
+    const root = doc.documentElement?.nodeName || "";
+    if(root.includes("GNCU01RequestMessage")) return "GUIA";
+    if(root.includes("GNCU05RequestMessage")) return "DDR";
+    return "UNKNOWN";
+  }
+
+  function parseEmittedDocumentsFromXml(xmlText){
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(xmlText, "application/xml");
+    const parseError = doc.querySelector("parsererror");
+    if(parseError) throw new Error("XML inválido (parsererror). Revisa que esté bien formado.");
+
+    const type = detectXmlType(doc);
+
+    let records = [];
+    let correlationTX = null;
+
+    if(type === "GUIA"){
+      correlationTX = firstText(doc, ["dv > correlativeTX", "correlativeTX"]);
+      records = Array.from(doc.querySelectorAll(
+        "dv > emittedDocuments > uy\\.com\\.geocom\\.cruzverde\\.frame\\.EmittedDocumentRecord," +
+        " dv emittedDocuments uy\\.com\\.geocom\\.cruzverde\\.frame\\.EmittedDocumentRecord"
+      ));
+    }else if(type === "DDR"){
+      correlationTX = firstText(doc, ["dr > correlative__tx", "correlative__tx"]);
+      records = Array.from(doc.querySelectorAll(
+        "dr > emitted__documents > uy\\.com\\.geocom\\.cruzverde\\.frame\\.EmittedDocumentRecord," +
+        " dr emitted__documents uy\\.com\\.geocom\\.cruzverde\\.frame\\.EmittedDocumentRecord"
+      ));
+    }else{
+      records = Array.from(doc.querySelectorAll("uy\\.com\\.geocom\\.cruzverde\\.frame\\.EmittedDocumentRecord"));
+    }
+
+    if(records.length === 0) throw new Error("No encontré EmittedDocumentRecord en el XML.");
+
+    const correlativeAssociatedTX =
+      (type === "GUIA") ? (firstText(doc, ["dv > correlativeAssociatedTX", "correlativeAssociatedTX"]) || null) : null;
+
+    const related_sale =
+      (type === "DDR") ? (firstText(doc, ["dr > related__sale", "related__sale"]) || null) : null;
+
+    const docs = records.map((rec) => {
+      const sequence = firstText(rec, ["sequence"]);
+      const emmitedDocument = firstText(rec, ["childMovementType"]);
+      const documentNumber = firstText(rec, ["documentNumber"]);
+
+      const total = firstText(rec, ["total"]);
+      const affected = firstText(rec, ["affected"]);
+      const iva = firstText(rec, ["iva"]);
+      const exempt = firstText(rec, ["exempt"]);
+
+      const fiscalDocument = firstText(rec, ["fiscalDocument"]);
+
+      return {
+        sequence: asStringRequired(sequence),                 // STRING (SI)
+        emmitedDocument: asString(emmitedDocument),
+        correlationTX: asString(correlationTX),
+        electronicDocument: asBooleanOrNull(fiscalDocument),  // boolean | null
+        correlativeAssociatedTX: (asString(correlativeAssociatedTX) === "0" ? null : asString(correlativeAssociatedTX)),
+        related_sale: asString(related_sale),
+        documentNumber: asString(documentNumber),
+
+        total: asStringRequired(total),       // STRING (SI)
+        affected: asStringRequired(affected), // STRING (SI)
+        taxTotal: asStringRequired(iva),      // STRING (SI)
+        exempt: asStringRequired(exempt)      // STRING (SI)
+      };
+    });
+
+    return { type, correlationTX, docs };
+  }
+
+  function mergeDocsIntoJsonBase(jsonBaseObj, docs){
+    // Reemplaza completamente la lista.
+    return { ...jsonBaseObj, emmitedDocuments: docs };
+  }
+
+  function process(){
+    clearErr(jsonErrorEl);
+    clearErr(xmlErrorEl);
+    setStatus(xmlStatusEl, "");
+    setStatus(outStatusEl, "");
+
+    const baseParsed = tryParseJson(jsonBaseEl.value);
+    if(!baseParsed.ok){
+      showErr(jsonErrorEl, "JSON base inválido: " + baseParsed.error);
+      return;
+    }
+
+    const xmlText = xmlInputEl.value.trim();
+    if(!xmlText){
+      showErr(xmlErrorEl, "Pega el XML o carga un archivo .xml.");
+      return;
+    }
+
+    try{
+      const { type, correlationTX, docs } = parseEmittedDocumentsFromXml(xmlText);
+      const merged = mergeDocsIntoJsonBase(baseParsed.obj, docs);
+      jsonOutEl.value = JSON.stringify(merged, null, 2);
+      setStatus(xmlStatusEl, `XML detectado: ${type}${correlationTX ? " | correlationTX=" + correlationTX : ""} | emittedDocuments=${docs.length}`);
+      setStatus(outStatusEl, "OK: se actualizó emmitedDocuments en el JSON.");
+    }catch(e){
+      showErr(xmlErrorEl, e?.message || String(e));
+    }
+  }
+
+  $("btnParseXml").addEventListener("click", process);
+
+  $("btnFormatJson").addEventListener("click", () => {
+    clearErr(jsonErrorEl);
+    const res = formatJsonTextarea(jsonBaseEl);
+    if(!res.ok) showErr(jsonErrorEl, "JSON base inválido: " + res.error);
+  });
+
+  $("btnClear").addEventListener("click", () => {
+    jsonBaseEl.value = "";
+    xmlInputEl.value = "";
+    jsonOutEl.value = "";
+    clearErr(jsonErrorEl);
+    clearErr(xmlErrorEl);
+    setStatus(xmlStatusEl, "");
+    setStatus(outStatusEl, "");
+  });
+
+  $("btnCopy").addEventListener("click", async () => {
+    const text = jsonOutEl.value || "";
+    if(!text.trim()){ setStatus(outStatusEl, "Nada para copiar."); return; }
+    await navigator.clipboard.writeText(text);
+    setStatus(outStatusEl, "Copiado al portapapeles.");
+  });
+
+  $("btnDownload").addEventListener("click", () => {
+    const text = jsonOutEl.value || "";
+    if(!text.trim()){ setStatus(outStatusEl, "Nada para descargar."); return; }
+    const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "output.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setStatus(outStatusEl, "Descargado output.json.");
+  });
+
+  xmlFileEl.addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if(!f) return;
+    try{
+      const t = await readTextFile(f);
+      xmlInputEl.value = t;
+      setStatus(xmlStatusEl, `Archivo cargado: ${f.name} (${Math.round(f.size/1024)} KB)`);
+      clearErr(xmlErrorEl);
+    }catch(err){
+      showErr(xmlErrorEl, err?.message || String(err));
+    }
+  });
+
+  $("btnLoadExample").addEventListener("click", () => {
+    jsonBaseEl.value = JSON.stringify({
+      "businessDate": "2026-03-17T13:16:40-03:00",
+      "transactiondate": "2026-03-17T13:16:40-03:00",
+      "startTxData": "2026-03-17T13:16:40-03:00",
+      "endTxData": "2026-03-17T13:16:40-03:00",
+      "localid": "1999",
+      "supervisor": 250,
+      "financialDocument": true,
+      "machineNumber": 71789,
+      "posNumber": 45,
+      "sellerName": "Daniela Antonieta Jara Bustama",
+      "channel": "PDA",
+      "chain": "10",
+      "merchantCode": "454",
+      "user": "250",
+      "company": "86",
+      "client": { "clientId": "176052791" },
+      "products": [],
+      "agreementSale": { "agreementCode": 6653 },
+      "payments": [],
+      "emmitedDocuments": []
+    }, null, 2);
+
+    xmlInputEl.value =
+`<uy.com.geocom.cruzverde.message.request.GNCU01RequestMessage>
+  <dv>
+    <correlativeTX>2026001006402</correlativeTX>
+    <correlativeAssociatedTX>0</correlativeAssociatedTX>
+    <emittedDocuments>
+      <uy.com.geocom.cruzverde.frame.EmittedDocumentRecord>
+        <sequence>1</sequence>
+        <childMovementType>VENGUI</childMovementType>
+        <documentNumber>63962</documentNumber>
+        <total>181966</total>
+        <iva>0</iva>
+        <fiscalDocument>true</fiscalDocument>
+        <affected>181966</affected>
+        <exempt>0</exempt>
+      </uy.com.geocom.cruzverde.frame.EmittedDocumentRecord>
+    </emittedDocuments>
+  </dv>
+</uy.com.geocom.cruzverde.message.request.GNCU01RequestMessage>`;
+    jsonOutEl.value = "";
+    clearErr(jsonErrorEl);
+    clearErr(xmlErrorEl);
+    setStatus(xmlStatusEl, "Ejemplo cargado.");
+    setStatus(outStatusEl, "");
+  });
+</script>
+</body>
+</html>
