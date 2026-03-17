@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>XML → JSON (emmitedDocuments)</title>
+  <title>XML → JSON (emmitedDocuments + products)</title>
   <style>
     :root { --bg:#0b1020; --panel:#121a33; --muted:#9aa4c1; --txt:#e9ecf5; --accent:#7aa2ff; --danger:#ff6b6b; }
     body{ margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial; background:var(--bg); color:var(--txt); }
@@ -25,6 +25,7 @@
     .hint{ color:var(--muted); font-size:12px; margin-top:6px; }
     .pill{ display:inline-flex; gap:8px; align-items:center; padding:6px 10px; border-radius:999px; border:1px solid #2a3763; background:#0c1430; color:var(--muted); font-size:12px; }
     .ok{ color:#5ee6a8; }
+    .warn{ color:#ffd36b; }
     .err{ color:var(--danger); white-space:pre-wrap; }
     .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
     details summary{ cursor:pointer; color:var(--accent); }
@@ -32,7 +33,7 @@
 </head>
 <body>
 <header>
-  <h1>XML → JSON: completar <span class="mono">emmitedDocuments</span> desde XML (GUIA / DDR)</h1>
+  <h1>XML → JSON: completar <span class="mono">emmitedDocuments</span> y <span class="mono">products</span> desde XML (GUIA / DDR)</h1>
 </header>
 
 <main>
@@ -40,18 +41,16 @@
     <div class="row" style="justify-content:space-between">
       <span class="pill">
         Reglas:
-        <span class="ok mono">emmitedDocuments</span>
-        y
-        <span class="ok mono">sequence/total/affected/taxTotal/exempt</span>
-        siempre como <span class="ok">string</span>
+        <span class="ok mono">emmitedDocuments</span> con <span class="ok mono">sequence/total/affected/taxTotal/exempt</span> siempre <span class="ok">string</span> |
+        <span class="ok mono">products</span> con <span class="ok mono">sku/priceList/finalPrice/quantity/barcode/idCashier/digitRUTCashier</span> siempre <span class="ok">string</span> |
+        <span class="ok mono">referenceDocuments.sequence/total_item_per_document</span> siempre <span class="ok">number</span>
       </span>
       <div class="row">
-        <button id="btnLoadExample">Cargar ejemplo</button>
         <button id="btnClear">Limpiar</button>
       </div>
     </div>
     <div class="hint">
-      Flujo: pega tu JSON base → sube/pega el XML (GUIA o DDR) → se reemplaza <span class="mono">emmitedDocuments</span>.
+      Se actualizan <span class="mono">emmitedDocuments</span> y <span class="mono">products</span>. El resto del JSON base queda igual (compartido).
     </div>
   </div>
 
@@ -63,7 +62,7 @@
           <button id="btnFormatJson">Formatear</button>
         </div>
       </div>
-      <textarea id="jsonBase" placeholder='Pega aquí tu JSON base (con la propiedad "emmitedDocuments")...'></textarea>
+      <textarea id="jsonBase" placeholder='Pega aquí tu JSON base (con "products" y "emmitedDocuments")...'></textarea>
       <div id="jsonError" class="err" style="display:none"></div>
     </div>
 
@@ -76,11 +75,8 @@
         </div>
       </div>
       <textarea id="xmlInput" placeholder="Pega aquí el XML o cárgalo con el botón de archivo..."></textarea>
-      <div class="hint">
-        Detecta por root:
-        <span class="mono">GNCU01RequestMessage</span> (GUIA) o <span class="mono">GNCU05RequestMessage</span> (DDR).
-      </div>
       <div id="xmlStatus" class="hint"></div>
+      <div id="xmlWarn" class="hint warn"></div>
       <div id="xmlError" class="err" style="display:none"></div>
     </div>
   </div>
@@ -97,22 +93,10 @@
     <div id="outStatus" class="hint"></div>
 
     <details style="margin-top:10px">
-      <summary>Notas de mapeo</summary>
+      <summary>Notas de mapeo (resumen)</summary>
       <div class="hint">
-        Cada item en <span class="mono">emmitedDocuments</span> se arma así:
-        <ul>
-          <li><span class="mono">sequence</span> ← XML <span class="mono">sequence</span> (string)</li>
-          <li><span class="mono">emmitedDocument</span> ← XML <span class="mono">childMovementType</span></li>
-          <li><span class="mono">correlationTX</span> ← XML <span class="mono">correlativeTX</span> (GUIA) / <span class="mono">correlative__tx</span> (DDR)</li>
-          <li><span class="mono">electronicDocument</span> ← XML <span class="mono">fiscalDocument</span> (boolean o null)</li>
-          <li><span class="mono">correlativeAssociatedTX</span> ← XML <span class="mono">correlativeAssociatedTX</span> (GUIA, "0" → null)</li>
-          <li><span class="mono">related_sale</span> ← XML <span class="mono">related__sale</span> (DDR) / null (GUIA)</li>
-          <li><span class="mono">documentNumber</span> ← XML <span class="mono">documentNumber</span></li>
-          <li><span class="mono">total</span> ← XML <span class="mono">total</span> (string)</li>
-          <li><span class="mono">affected</span> ← XML <span class="mono">affected</span> (string)</li>
-          <li><span class="mono">taxTotal</span> ← XML <span class="mono">iva</span> (string)</li>
-          <li><span class="mono">exempt</span> ← XML <span class="mono">exempt</span> (string)</li>
-        </ul>
+        <b>emmitedDocuments</b>: desde <span class="mono">dv/emittedDocuments</span> (GUIA) o <span class="mono">dr/emitted__documents</span> (DDR).<br/>
+        <b>products</b>: desde <span class="mono">pm/product__movements__list</span> (cuando existe).
       </div>
     </details>
   </div>
@@ -129,6 +113,7 @@
   const jsonErrorEl = $("jsonError");
   const xmlErrorEl = $("xmlError");
   const xmlStatusEl = $("xmlStatus");
+  const xmlWarnEl = $("xmlWarn");
   const outStatusEl = $("outStatus");
 
   function showErr(el, msg){ el.style.display = "block"; el.textContent = msg; }
@@ -166,12 +151,10 @@
 
   function asString(v){
     if(v == null) return null;
-    const s = String(v).trim();
-    return s;
+    return String(v).trim();
   }
 
   function asStringRequired(v){
-    // Si viene null, devolvemos "0" (más seguro para campos numéricos string)
     if(v == null) return "0";
     const s = String(v).trim();
     return s.length ? s : "0";
@@ -185,6 +168,13 @@
     return null;
   }
 
+  function asNumberRequired(v){
+    // Para referenceDocuments: siempre number (pedido)
+    const s = (v == null) ? "" : String(v).trim();
+    const n = Number(s);
+    return Number.isFinite(n) ? n : 0;
+  }
+
   function detectXmlType(doc){
     const root = doc.documentElement?.nodeName || "";
     if(root.includes("GNCU01RequestMessage")) return "GUIA";
@@ -192,14 +182,7 @@
     return "UNKNOWN";
   }
 
-  function parseEmittedDocumentsFromXml(xmlText){
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(xmlText, "application/xml");
-    const parseError = doc.querySelector("parsererror");
-    if(parseError) throw new Error("XML inválido (parsererror). Revisa que esté bien formado.");
-
-    const type = detectXmlType(doc);
-
+  function parseEmmitedDocumentsFromXml(doc, type){
     let records = [];
     let correlationTX = null;
 
@@ -240,33 +223,97 @@
       const fiscalDocument = firstText(rec, ["fiscalDocument"]);
 
       return {
-        sequence: asStringRequired(sequence),                 // STRING (SI)
+        sequence: asStringRequired(sequence),                 // STRING (pedido)
         emmitedDocument: asString(emmitedDocument),
         correlationTX: asString(correlationTX),
-        electronicDocument: asBooleanOrNull(fiscalDocument),  // boolean | null
+        electronicDocument: asBooleanOrNull(fiscalDocument),
         correlativeAssociatedTX: (asString(correlativeAssociatedTX) === "0" ? null : asString(correlativeAssociatedTX)),
         related_sale: asString(related_sale),
         documentNumber: asString(documentNumber),
 
-        total: asStringRequired(total),       // STRING (SI)
-        affected: asStringRequired(affected), // STRING (SI)
-        taxTotal: asStringRequired(iva),      // STRING (SI)
-        exempt: asStringRequired(exempt)      // STRING (SI)
+        total: asStringRequired(total),       // STRING (pedido)
+        affected: asStringRequired(affected), // STRING (pedido)
+        taxTotal: asStringRequired(iva),      // STRING (pedido)
+        exempt: asStringRequired(exempt)      // STRING (pedido)
       };
     });
 
-    return { type, correlationTX, docs };
+    return { correlationTX, docs };
   }
 
-  function mergeDocsIntoJsonBase(jsonBaseObj, docs){
-    // Reemplaza completamente la lista.
-    return { ...jsonBaseObj, emmitedDocuments: docs };
+  function parseProductRecordsFromXml(doc){
+    // GUIA: pm/product__movements__list/PM__ProductMovementsRecord
+    return Array.from(doc.querySelectorAll(
+      "pm > product__movements__list > uy\\.com\\.geocom\\.cruzverde\\.frame\\.PM__ProductMovementsRecord," +
+      " pm product__movements__list uy\\.com\\.geocom\\.cruzverde\\.frame\\.PM__ProductMovementsRecord"
+    ));
+  }
+
+  function mapProductRecordToJson(rec, baseTemplate){
+    // Base template: usamos el primer product del JSON base como molde si existe,
+    // para no inventar valores de campos no presentes en XML (ej. RUTCashier, benefitUnits, etc.)
+    const tpl = baseTemplate || {};
+
+    const sku = firstText(rec, ["productCode"]);
+    const barcode = firstText(rec, ["barCode"]);
+    const priceList = firstText(rec, ["listPrice"]);
+    const finalPrice = firstText(rec, ["finalPrice"]);
+    const quantity = firstText(rec, ["quantity"]);
+    const idCashier = firstText(rec, ["salerRUT"]);
+    const digitRUTCashier = firstText(rec, ["checkDigit"]);
+    const needId = firstText(rec, ["necessityId"]);
+    const agreementPermitted = firstText(rec, ["agreementPermitted"]);
+    const psInscripted = (agreementPermitted == null) ? false : (String(agreementPermitted).trim().toLowerCase() === "true");
+
+    const refRecords = Array.from(rec.querySelectorAll(
+      "referenceDocuments > uy\\.com\\.geocom\\.cruzverde\\.frame\\.PM__ReferenceDocumentRecord," +
+      " referenceDocuments uy\\.com\\.geocom\\.cruzverde\\.frame\\.PM__ReferenceDocumentRecord"
+    ));
+
+    const referenceDocuments = refRecords.map((r) => {
+      const seq = firstText(r, ["sequence"]);
+      const totalItem = firstText(r, ["total__item__per__document"]);
+      return {
+        sequence: asNumberRequired(seq),                      // NUMBER (pedido)
+        total_item_per_document: asNumberRequired(totalItem)  // NUMBER (pedido)
+      };
+    });
+
+    return {
+      // Campos string SIEMPRE (pedido)
+      sku: asString(sku) ?? "",
+      priceList: asString(priceList) ?? "0",
+      finalPrice: asString(finalPrice) ?? "0",
+      quantity: asString(quantity) ?? "0",
+      digitRUTCashier: asString(digitRUTCashier) ?? "",
+      idCashier: asString(idCashier) ?? "",
+      barcode: asString(barcode) ?? "",
+
+      // Campos que no vienen del XML: se heredan del template si existe; sino defaults "seguros"
+      points: Array.isArray(tpl.points) ? tpl.points : [],
+      discounts: Array.isArray(tpl.discounts) ? tpl.discounts : [],
+      benefitUnits: (tpl.benefitUnits != null) ? String(tpl.benefitUnits) : "0",
+      discountApplicationType: (tpl.discountApplicationType != null) ? String(tpl.discountApplicationType) : "AP",
+      productLoserDiscountDetail: Array.isArray(tpl.productLoserDiscountDetail) ? tpl.productLoserDiscountDetail : [],
+      accumulateDermo: (typeof tpl.accumulateDermo === "boolean") ? tpl.accumulateDermo : false,
+      RUTCashier: (tpl.RUTCashier != null) ? String(tpl.RUTCashier) : "",
+      psInscripted: (typeof tpl.psInscripted === "boolean") ? tpl.psInscripted : psInscripted,
+
+      // Campos que SI salen del XML
+      referenceDocuments,
+      needId: asString(needId) ?? "0"
+    };
+  }
+
+  function mergeIntoJsonBase(jsonBaseObj, updates){
+    return { ...jsonBaseObj, ...updates };
   }
 
   function process(){
     clearErr(jsonErrorEl);
     clearErr(xmlErrorEl);
     setStatus(xmlStatusEl, "");
+    setStatus(xmlWarnEl, "");
     setStatus(outStatusEl, "");
 
     const baseParsed = tryParseJson(jsonBaseEl.value);
@@ -282,11 +329,40 @@
     }
 
     try{
-      const { type, correlationTX, docs } = parseEmittedDocumentsFromXml(xmlText);
-      const merged = mergeDocsIntoJsonBase(baseParsed.obj, docs);
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlText, "application/xml");
+      const parseError = doc.querySelector("parsererror");
+      if(parseError) throw new Error("XML inválido (parsererror). Revisa que esté bien formado.");
+
+      const type = detectXmlType(doc);
+
+      // 1) emmitedDocuments
+      const { correlationTX, docs: emmitedDocs } = parseEmmitedDocumentsFromXml(doc, type);
+
+      // 2) products (si vienen)
+      const productRecords = parseProductRecordsFromXml(doc);
+      let productsUpdate = null;
+
+      const baseProducts = Array.isArray(baseParsed.obj.products) ? baseParsed.obj.products : [];
+      const baseTemplate = baseProducts.length ? baseProducts[0] : null;
+
+      if(productRecords.length > 0){
+        productsUpdate = productRecords.map((rec) => mapProductRecordToJson(rec, baseTemplate));
+      }else{
+        setStatus(xmlWarnEl, `Aviso: el XML ${type} no trae pm/product__movements__list. Se dejó "products" como está en el JSON base.`);
+      }
+
+      const merged = mergeIntoJsonBase(baseParsed.obj, {
+        emmitedDocuments: emmitedDocs,
+        ...(productsUpdate ? { products: productsUpdate } : {})
+      });
+
       jsonOutEl.value = JSON.stringify(merged, null, 2);
-      setStatus(xmlStatusEl, `XML detectado: ${type}${correlationTX ? " | correlationTX=" + correlationTX : ""} | emittedDocuments=${docs.length}`);
-      setStatus(outStatusEl, "OK: se actualizó emmitedDocuments en el JSON.");
+      setStatus(
+        xmlStatusEl,
+        `XML detectado: ${type}${correlationTX ? " | correlationTX=" + correlationTX : ""} | emmitedDocuments=${emmitedDocs.length} | products=${productsUpdate ? productsUpdate.length : baseProducts.length}`
+      );
+      setStatus(outStatusEl, "OK: se actualizó el JSON.");
     }catch(e){
       showErr(xmlErrorEl, e?.message || String(e));
     }
@@ -307,6 +383,7 @@
     clearErr(jsonErrorEl);
     clearErr(xmlErrorEl);
     setStatus(xmlStatusEl, "");
+    setStatus(xmlWarnEl, "");
     setStatus(outStatusEl, "");
   });
 
@@ -337,60 +414,11 @@
       const t = await readTextFile(f);
       xmlInputEl.value = t;
       setStatus(xmlStatusEl, `Archivo cargado: ${f.name} (${Math.round(f.size/1024)} KB)`);
+      setStatus(xmlWarnEl, "");
       clearErr(xmlErrorEl);
     }catch(err){
       showErr(xmlErrorEl, err?.message || String(err));
     }
-  });
-
-  $("btnLoadExample").addEventListener("click", () => {
-    jsonBaseEl.value = JSON.stringify({
-      "businessDate": "2026-03-17T13:16:40-03:00",
-      "transactiondate": "2026-03-17T13:16:40-03:00",
-      "startTxData": "2026-03-17T13:16:40-03:00",
-      "endTxData": "2026-03-17T13:16:40-03:00",
-      "localid": "1999",
-      "supervisor": 250,
-      "financialDocument": true,
-      "machineNumber": 71789,
-      "posNumber": 45,
-      "sellerName": "Daniela Antonieta Jara Bustama",
-      "channel": "PDA",
-      "chain": "10",
-      "merchantCode": "454",
-      "user": "250",
-      "company": "86",
-      "client": { "clientId": "176052791" },
-      "products": [],
-      "agreementSale": { "agreementCode": 6653 },
-      "payments": [],
-      "emmitedDocuments": []
-    }, null, 2);
-
-    xmlInputEl.value =
-`<uy.com.geocom.cruzverde.message.request.GNCU01RequestMessage>
-  <dv>
-    <correlativeTX>2026001006402</correlativeTX>
-    <correlativeAssociatedTX>0</correlativeAssociatedTX>
-    <emittedDocuments>
-      <uy.com.geocom.cruzverde.frame.EmittedDocumentRecord>
-        <sequence>1</sequence>
-        <childMovementType>VENGUI</childMovementType>
-        <documentNumber>63962</documentNumber>
-        <total>181966</total>
-        <iva>0</iva>
-        <fiscalDocument>true</fiscalDocument>
-        <affected>181966</affected>
-        <exempt>0</exempt>
-      </uy.com.geocom.cruzverde.frame.EmittedDocumentRecord>
-    </emittedDocuments>
-  </dv>
-</uy.com.geocom.cruzverde.message.request.GNCU01RequestMessage>`;
-    jsonOutEl.value = "";
-    clearErr(jsonErrorEl);
-    clearErr(xmlErrorEl);
-    setStatus(xmlStatusEl, "Ejemplo cargado.");
-    setStatus(outStatusEl, "");
   });
 </script>
 </body>
